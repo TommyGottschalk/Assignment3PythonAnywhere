@@ -1,0 +1,20 @@
+{% extends "catalog/base.html" %}
+{% load crispy_forms_tags %}
+{% load crispy_forms_filters %}
+
+{% block content %}
+    {% if perms.catalog.create_book or perms.catalog.edit_book %}
+    <h1>{{ view.title|default:"Book Form" }}</h1>
+    <form action="" method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form|crispy }}
+
+        <input type="submit" value="Submit"/>
+        <button class="btn btn-primary" type="submit">Save</button>
+        <a class="btn btn-secondary" href="{% url 'book_list' %}">Cancel</a>
+    </form>
+    {% else %}
+        You do not have permission to access this feature
+        <a href="{% url 'index' %}">Home</a>
+    {% endif %}
+{% endblock %}

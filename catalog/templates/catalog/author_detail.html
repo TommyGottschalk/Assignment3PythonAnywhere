@@ -1,0 +1,32 @@
+{% extends "catalog/base.html" %}
+
+{% block content %}
+  <h1>{{ author.first_name }} {{ author.last_name }}</h1>
+
+  <p><strong>Date of birth:</strong> {{ author.date_of_birth }}
+  <strong>Date of death:</strong> {{ author.date_of_death|default:"None" }}</p>
+
+  <div>
+    {% if author.author_image %}
+        <img alt="Author image" class="card-img-top embed-responsive-item"
+             src="{{ author.author_image.url }}" style="max-width: 200px; height: auto;"/>
+    {% endif %}
+        </div>
+    
+
+  <h2>Books</h2>
+  <hr>
+  
+  {% if author.book_set.all %}
+    <ul>
+      {% for book in author.book_set.all %}
+        <li>
+          <a href="{% url 'book_detail' book.id %}">{{ book.title }}</a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No books found for this author.</p>
+  {% endif %}
+  <a class="btn btn-secondary" href="{% url 'author_list' %}">Back</a>
+{% endblock %}
