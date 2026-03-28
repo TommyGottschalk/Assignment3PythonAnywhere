@@ -9,6 +9,15 @@ from django.urls import reverse
 from .forms import LoanBookForm, BookForm
 import datetime
 
+# add 3 imports for API processing of Author's books and images
+import requests
+from django.conf import settings
+from django.core.files.base import ContentFile
+# add 3 imports for image processing
+from io import BytesIO
+from PIL import Image
+import os
+
 
 def index(request):
     """View function for home page of site."""
@@ -70,23 +79,30 @@ class AuthorCreate(CreateView):
 
     def form_valid(self, form):
         post = form.save(commit=False)
+        file_name = f"{post.last_name}{post.first_name}.jpg"
+        if not post.author_image == None:
+            stock_path = os.path.join(settings.MEDIA_ROOT, 'images', 'StockAuthor.jpg')
+            with open(stock_path, 'rb') as f:
+                stock_content = f.read()
+            post.author_image.save(file_name, ContentFile(stock_content), save=True)
+        
+        
         #delete the previously stored genres for the book
-        for genre in post.genre.all():
-            post.genre.remove(genre)
+        #for genre in post.genre.all():
+            #post.genre.remove(genre)
 
         # for all genres selected on the form - add the genre many-to-many genre record
-        for genre in form.cleaned_data['genre']:
+        #for genre in form.cleaned_data['genre']:
         #get the genre record matching the name in 'genre' from the Genre table
-            theGenre = get_object_or_404(Genre, name=genre)
-            post.genre.add(theGenre
-        )
+            #theGenre = get_object_or_404(Genre, name=genre)
+            #post.genre.add(theGenre)
         post.save()
         # for all genres selected - add the genre many-to-many record
-        for genre in form.cleaned_data['genre']:
+        #for genre in form.cleaned_data['genre']:
            #get the matching genre record from the database
-           theGenre = get_object_or_404(Genre, name=genre)
-           post.genre.add(theGenre)
-           post.save()
+           #theGenre = get_object_or_404(Genre, name=genre)
+           #post.genre.add(theGenre)
+           #post.save()
 
         return HttpResponseRedirect(reverse('author_list'))
 
@@ -96,6 +112,12 @@ class AuthorUpdate(UpdateView):
 
     def form_valid(self, form):
         post = form.save(commit=False)
+        file_name = f"{post.last_name}{post.first_name}.jpg"
+        if not post.author_image == None:
+            stock_path = os.path.join(settings.MEDIA_ROOT, 'images', 'StockAuthor.jpg')
+            with open(stock_path, 'rb') as f:
+                stock_content = f.read()
+            post.author_image.save(file_name, ContentFile(stock_content), save=True)
         post.save()
         return HttpResponseRedirect(reverse('author_list'))
 
@@ -152,11 +174,15 @@ def loan_book_librarian(request, pk):
 
 class BookCreate(LoginRequiredMixin, CreateView):
     model = Book
-    form_class = BookForm
-    template_name = 'catalog/book_form.html'
+    fields = ['title', 'author', 'summary', 'isbn', 'genre', 'book_image']
+    
 
     def form_valid(self, form):
         post = form.save(commit=False)
+        # if the imager is not uploaded, get the image from an api
+        if form.cleaned_data['book_image'] == None:
+            bookImageFromAPI(post, form)
+
         post.save()
 
         # for all genres selected - add the genre many-to-many record
@@ -165,16 +191,21 @@ class BookCreate(LoginRequiredMixin, CreateView):
            theGenre = get_object_or_404(Genre, name=genre)
            post.genre.add(theGenre)
            post.save()
+        return HttpResponseRedirect(reverse('book_list'))
 
 
 
 class BookUpdate(LoginRequiredMixin, UpdateView):
     model = Book
-    form_class = BookForm
-    template_name = 'catalog/book_form.html'
+    fields = ['title', 'author', 'summary', 'isbn', 'genre', 'book_image']
+    #form_class = BookForm
+    #template_name = 'catalog/book_form.html'
 
     def form_valid(self, form):
         post = form.save(commit=False)
+        # if the image is not uploaded, get the image from an api
+        if form.cleaned_data['book_image'] == None:
+            bookImageFromAPI(post, form)
 
         #delete the previously stored genres for the book
         for genre in post.genre.all():
@@ -195,3 +226,124 @@ def book_delete(request, pk):
         return redirect('book_list')
 
     book = get_object_or_404(Book, pk=pk)
+    book.delete()
+    return redirect('book_list')
+
+
+def validateImage(image):
+    # Open the image and convert to RGB for consistent pixel checking
+    img = Image.open(BytesIO(image)).convert('RGB')
+    pixels = list(img.getdata())
+    # Check if all pixels are black or white - bad image - use stock image
+    if (all(p == (0, 0, 0) for p in pixels) or 
+            all(p == (255, 255, 255) for p in pixels)):
+        return False
+    return True
+
+
+
+def author_get_books_api(request, pk):
+    #Use the Google Books API to get a list of books for an author
+    my_api_key = settings.GOOGLEBOOKS_API_KEY #get the API key from the settings file
+    author = get_object_or_404(Author, pk=pk) #get author information from database
+    #using the API key, request the books for the author using the first and last name
+    authorRequest = requests.get('https://www.googleapis.com/books/v1/volumes?q=inauthor:%22'
+                                  + author.first_name+'+'+author.last_name+'%22&key='
+                                  + my_api_key)
+    authorInfo_json = authorRequest.json()
+    if (authorInfo_json['totalItems']==0):
+        messages.success(request, (author.first_name + ' ' + author.last_name +
+                                   ' has no books in Google Books'))
+    else:
+        for b in authorInfo_json['items']:
+            try: #if any exceptions occur, the book will not be added
+                title = b['volumeInfo']['title']
+                if 'industryIdentifiers' in b['volumeInfo']:
+                    isbn=b['volumeInfo']['industryIdentifiers'][0]['identifier']
+                summary=b['volumeInfo']['description']
+                imageURL = b['volumeInfo']['imageLinks']['smallThumbnail']
+
+                book,created = Book.objects.get_or_create(title=title, author=author,
+                        isbn=isbn, summary=summary)
+                file_name = f"{isbn}.jpg"
+                imageFound = False
+                # If the book was created and an image URL exists,attempt to download and save it
+                if created and imageURL:
+                    response = requests.get(imageURL)
+                    if response.status_code == 200:
+                        if (validateImage(response.content)):
+                            book.book_image.save(file_name, ContentFile(response.content), save=True)
+                            imageFound = True
+                if created and not imageFound: #use stock image if image not loaded
+                    stock_path = os.path.join(settings.MEDIA_ROOT, 'images', 'StockBook.jpg')
+                    with open(stock_path, 'rb') as f:
+                        stock_content = f.read()
+                    book.book_image.save(file_name, ContentFile(stock_content), save=True)
+
+                # add Genres to database if they don't already exist
+                for g in b['volumeInfo']['categories']:
+                    newg=Genre.objects.get_or_create(name=g)
+
+                #save the genres for this book
+                book = get_object_or_404(Book, isbn=isbn)
+                book.genre.add(*Genre.objects.filter(name__in=b['volumeInfo']['categories']))
+                book.save()
+            except Exception as e: # if an error occurs, skip the book
+                print("Error processing book:", e)
+    return redirect('author_detail', pk=author.pk)
+
+
+
+def bookImageFromAPI(book, form):
+    my_api_key = settings.GOOGLEBOOKS_API_KEY  # get the API key from the settings file
+    
+    
+    # using the API key, request the book data using the ISBN number
+    URL = ('https://www.googleapis.com/books/v1/volumes?q=' +
+           form.cleaned_data['isbn'] + '%22&key=' + my_api_key)
+    bookInfo_json = requests.get(URL).json()
+    print(bookInfo_json)
+    file_name = f"{form.cleaned_data['isbn']}.jpg"
+    imageFound = False #assume no image in API
+    
+    
+    # If the book was created and an image URL exists, download and save it
+    if(bookInfo_json['totalItems']!=0):
+
+        api_title = bookInfo_json['items'][0]['volumeInfo'].get('title', '')
+        if api_title.lower() == book.title.lower():
+
+            imageURL = bookInfo_json['items'][0]['volumeInfo']['imageLinks']['smallThumbnail']
+            if imageURL:
+                response = requests.get(imageURL)
+                if response.status_code == 200:
+                    if(validateImage(response.content)):
+                        book.book_image.save(file_name, ContentFile(response.content), save=True)
+                        imageFound = True #image found in API
+    if not imageFound:
+        stock_path = os.path.join(settings.MEDIA_ROOT, 'images', 'StockBook.jpg')
+        with open(stock_path, 'rb') as f:
+            stock_content = f.read()
+        book.book_image.save(file_name, ContentFile(stock_content), save=True)
+    return form, book
+
+
+
+class BookCopyCreate(CreateView):
+    model = BookInstance
+    fields = ['imprint'] # all the imprint type to be set for the book copy
+
+    def get_initial(self):
+        initial = super().get_initial()
+        # Get the book object based on the pk in the URL
+        book = get_object_or_404(Book, pk=self.kwargs.get('pk'))
+        initial['book'] = book
+        return initial
+
+    def form_valid(self, form):
+        # Ensure the book is assigned to the instance before saving
+        form.instance.book = get_object_or_404(Book, pk=self.kwargs.get('pk'))
+        form.instance.status = 'a'  #set the book to available when created
+        copy = form.save(commit=False)
+        copy.save()
+        return redirect('book_detail', pk=self.kwargs.get('pk'))

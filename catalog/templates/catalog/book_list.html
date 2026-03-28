@@ -17,4 +17,8 @@
   {% else %}
     <p>There are no books in the library.</p>
   {% endif %}
+
+  {% if user.is_superuser %}
+    <a href="{% url 'book_create' %}" class="btn btn-success">Add New Book</a>
+  {% endif %}
 {% endblock %}

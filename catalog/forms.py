@@ -20,4 +20,4 @@ class LoanBookForm(forms.ModelForm):
 class BookForm(forms.ModelForm):
     class Meta:
         model = Book
-        fields = ['title', 'author', 'summary', 'isbn', 'genre', 'image']
+        fields = ['title', 'author', 'summary', 'isbn', 'genre', 'book_image']

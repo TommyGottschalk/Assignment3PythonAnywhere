@@ -30,7 +30,13 @@
                 </tr>
             {% endfor %}
         </table>
+
+        
     {% else %}
         <p>There are no authors in the library.</p>
+    {% endif %}
+
+    {% if user.is_superuser %}
+            <a href="{% url 'author_create' %}" class="btn btn-success">Create New Author</a>
     {% endif %}
 {% endblock %}

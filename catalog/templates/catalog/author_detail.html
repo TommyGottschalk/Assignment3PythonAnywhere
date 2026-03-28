@@ -8,10 +8,12 @@
 
   <div>
     {% if author.author_image %}
-        <img alt="Author image" class="card-img-top embed-responsive-item"
-             src="{{ author.author_image.url }}" style="max-width: 200px; height: auto;"/>
+      <img alt="Author image" class="card-img-top embed-responsive-item"
+           src="{{ author.author_image.url }}" style="max-width: 200px; height: auto;"/>
+    {% else %}
+      <img src="/media/images/StockAuthor.jpg" alt="Default author image" style="max-width:200px;">
     {% endif %}
-        </div>
+  </div>
     
 
   <h2>Books</h2>
@@ -27,6 +29,23 @@
     </ul>
   {% else %}
     <p>No books found for this author.</p>
+
   {% endif %}
-  <a class="btn btn-secondary" href="{% url 'author_list' %}">Back</a>
+
+  <!-- <a class="btn btn-secondary" href="{% url 'author_list' %}">Back</a> -->
+
+
+  {% if user.is_superuser %}
+    
+    <a href="{% url 'author_get_books_api' pk=author.pk %}"
+        class="btn btn-primary">Get Books from GoogleBooks</a>
+    <a href="{% url 'author_update' pk=author.pk %}" 
+        class="btn btn-warning">Edit Author</a>
+    
+    {% if not author.book_set.exists %}
+        <a href="{% url 'author_delete' pk=author.pk %}" 
+        class="btn btn-danger" onclick="return confirm('Are you sure you want to delete this author?')">Delete Author</a>
+    {% endif %}
+    
+  {% endif %}
 {% endblock %}

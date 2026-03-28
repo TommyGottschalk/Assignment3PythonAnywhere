@@ -10,8 +10,10 @@
   <p><strong>Genre:</strong> {{ book.genre.all|join:", " }}</p>
 
 
-  {% if book.image %}
-    <img src="{{ book.image.url }}" alt="{{ book.title }}" style="max-width:300px;">
+  {% if book.book_image %}
+    <img src="{{ book.book_image.url }}" alt="{{ book.title }}" style="max-width:300px;">
+  {% else %}
+    <img src="/media/images/StockBook.jpg" alt="Default book image" style="max-width:300px;">
   {% endif %}
 
 
@@ -34,6 +36,25 @@
       {% empty %}
       <p><strong>No Copies Available</strong></p>
     {% endfor %}
+
+  {% if user.is_superuser %}
+  <div class="d-flex gap-2 mt-3"> 
+  <td>
+    <a href="{% url 'book_create_copy' pk=book.pk %}" 
+      class="btn btn-primary">Add Book Copy
+    </a>
+    <a href="{% url 'book_update' pk=book.pk %}" 
+      class="btn btn-warning">Edit Book
+    </a>
+    <a href="{% url 'book_delete' pk=book.pk %}" 
+      class="btn btn-danger" onclick="return confirm('Are you sure you want to delete this book?')">Delete Book
+    </a>
+  </td>
+
+  {% endif %}
+
+  
+  <!-- <a class="btn btn-secondary" href="{% url 'book_list' %}">Back to All Books</a> -->
   </div>
-  <a class="btn btn-secondary" href="{% url 'book_list' %}">Back</a>
+</div> 
 {% endblock %}
